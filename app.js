@@ -31,7 +31,7 @@ const put = async (k, v) => {
 };
 const del = async k => { mem.delete(k); try { await store('readwrite', s => s.delete(k)); } catch {} };
 
-const opt = {sound: true, run: false, smooth: false, tv: true, size: 100};
+const opt = {mode: 'enhanced', lives: true, sound: true, run: false, smooth: false, tv: true, size: 100};
 try { Object.assign(opt, JSON.parse(localStorage.getItem('pocket16'))); } catch {}
 const saveOpt = () => { try { localStorage.setItem('pocket16', JSON.stringify(opt)); } catch {} };
 
@@ -86,7 +86,7 @@ async function addFile(file) {
 
 /* ---------- emulator core ---------- */
 let core, game = null, timer = 0, paused = true, raf = 0;
-const canvas = $('screen'), cx = canvas.getContext('2d', {alpha: false});
+const canvas = $('screen');
 const coreReady = () => core ||= SnesCore().then(m => { m._core_init(); return m; });
 let M;
 function withBytes(data, fn) {
@@ -101,6 +101,10 @@ function snapshot() {
 }
 const restore = d => withBytes(d, (p, n) => M._core_state_load(p, n));
 
+function isSmw(rom) { // by the title in the cartridge header
+  const at = 0x7fc0 + (rom.length % 1024 === 512 ? 512 : 0);
+  return String.fromCharCode(...rom.subarray(at, at + 16)) === 'SUPER MARIOWORLD';
+}
 async function play(id) {
   $('msg').textContent = 'Starting…';
   audioStart();
@@ -112,9 +116,9 @@ async function play(id) {
   if (s && mem) mem.set(s.subarray(0, mem.length));
   const auto = await get('state:' + id + ':auto');
   const resumed = auto && restore(auto.data);
-  game = {id, fps: M._core_fps(), rate: M._core_rate(), sram: mem && mem.slice()};
+  game = {id, smw: isSmw(rom), fps: M._core_fps(), rate: M._core_rate(), sram: mem && mem.slice()};
   sound?.setRate(game.rate);
-  fast = false;
+  fast = false; applyMode();
   $('msg').textContent = '';
   $('home').hidden = true; $('play').hidden = false; document.body.classList.add('playing');
   resume();
@@ -122,25 +126,40 @@ async function play(id) {
 }
 
 /* ---------- frame loop: the game's own rate (50 or 60 Hz), whatever the display does ---------- */
-let last = 0, owed = 0, fast = false, frames = 0, img = null;
-function draw() {
-  const w = M._core_w(), h = M._core_h();
-  if (!img || img.width !== w || img.height !== h) {
-    canvas.width = w; canvas.height = h; img = cx.createImageData(w, h); fit();
-  }
-  const p = M._core_fb();
-  img.data.set(M.HEAPU8.subarray(p, p + w * h * 4));
-  cx.putImageData(img, 0, 0);
+// In HD and Enhanced the core also draws three in-between pictures per game frame, with scrolling and
+// characters part-way. The game itself always runs at its own speed.
+let last = 0, owed = 0, fast = false, frames = 0, shown = '', lastDraw = 0;
+const video = makeVideo(canvas);
+const mode = () => video.fancy ? opt.mode : 'original';
+let boxW = 256, boxH = 224;
+function draw(k = 3) {
+  const w = M._core_w(), h = M._core_h(), p = M._core_fb(k);
+  video.draw(M.HEAPU8.subarray(p, p + w * h * 4), w, h, mode(), boxW, boxH, devicePixelRatio || 1);
+}
+function thumbnail() {
+  const w = M._core_w(), h = M._core_h(), p = M._core_fb(3), c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = w; c.height = h;
+  const im = x.createImageData(w, h);
+  im.data.set(M.HEAPU8.subarray(p, p + w * h * 4));
+  for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255;
+  x.putImageData(im, 0, 0);
+  return c.toDataURL('image/png');
+}
+function keepLives() { // SMW: current player's lives, once a game has been started
+  if (!opt.lives || !game.smw) return;
+  const r = M._core_ram(), m = M.HEAPU8[r + 0x100];
+  if (m >= 0x0b && m <= 0x1a) M.HEAPU8[r + 0xdbe] = 98; // shown as 99
 }
 function tick(now) {
   if (paused) return;
   raf = requestAnimationFrame(tick);
+  const smoothMotion = mode() !== 'original';
   const step = 1000 / (game.fps * (fast ? 2 : 1));
-  owed += Math.min(now - last, 100); last = now;
-  // On a display close to the game's own rate, lock to it rather than beat against it.
+  owed += Math.max(0, Math.min(now - last, 100)); last = now;
   let ran = 0;
   readGamepad();
-  while (owed >= step - 0.5 && ran < 8) {
+  while (owed >= step - (smoothMotion ? 0 : .5) && ran < 8) {
+    keepLives();
     M._core_run(buttons());
     owed -= step; ran++; frames++;
     const n = M._core_audio_n();
@@ -150,7 +169,11 @@ function tick(now) {
     }
   }
   if (ran === 8) owed = 0;
-  if (ran) draw();
+  // HD tops out near 60 pictures a second; Enhanced uses everything the display offers.
+  if (mode() === 'hd' && now - lastDraw < 14) return;
+  const k = smoothMotion && M._core_frames() === 4 ? Math.min(3, Math.max(0, Math.floor(owed / step * 4))) : 3;
+  const id = frames + ':' + k;
+  if (id !== shown) { shown = id; lastDraw = now; draw(k); }
 }
 function resume() {
   if (!game) return;
@@ -173,7 +196,7 @@ async function saveSram() {
 async function autosave() {
   if (!game) return;
   const id = game.id, data = snapshot();
-  const thumb = canvas.toDataURL('image/png');
+  const thumb = thumbnail();
   await Promise.all([saveSram(), data && put('state:' + id + ':auto', {data, at: Date.now()}), put('thumb:' + id, thumb)]);
 }
 const when = t => new Date(t).toLocaleString([], {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
@@ -393,7 +416,8 @@ function fit() {
   let maxH = innerHeight;
   if (!land) maxH = hadPad ? innerHeight - 100 : Math.max(140, $('L').getBoundingClientRect().top - parseFloat(cs.top) - 10);
   const w = Math.min(W, maxH * ratio);
-  canvas.style.width = Math.floor(w) + 'px'; canvas.style.height = Math.floor(w / ratio) + 'px';
+  boxW = Math.floor(w); boxH = Math.floor(w / ratio);
+  canvas.style.width = boxW + 'px'; canvas.style.height = boxH + 'px'; shown = '';
   zones = null;
 }
 addEventListener('resize', () => { fit(); setTimeout(fit, 300); });
@@ -404,10 +428,26 @@ function toast(s) { if (!s) return; $('toast').textContent = s; $('toast').class
 /* ---------- options ---------- */
 const bind = (id, k, after) => { const e = $(id); e.checked = opt[k]; e.onchange = () => { opt[k] = e.checked; saveOpt(); after?.(); }; };
 const smooth = () => document.body.classList.toggle('smooth', opt.smooth);
-bind('oSound', 'sound', () => sound?.flush()); bind('oRun', 'run'); bind('oSmooth', 'smooth', smooth); bind('oTv', 'tv', fit);
+bind('oLives', 'lives'); bind('oSound', 'sound', () => sound?.flush()); bind('oRun', 'run'); bind('oSmooth', 'smooth', smooth); bind('oTv', 'tv', fit);
 $('oFast').onchange = e => { fast = e.target.checked; };
 $('oSize').value = opt.size; $('oSize').oninput = e => { opt.size = +e.target.value; saveOpt(); fit(); };
 smooth();
+const NOTES = {
+  original: 'The game exactly as it was: its own pixels, 50 or 60 pictures a second.',
+  hd: 'Smooth outlines at your screen’s resolution, and smoother motion at about 60 pictures a second.',
+  enhanced: 'HD plus thousands of extra shades, shadows, light and glow. Motion as smooth as your screen allows, up to 120.',
+};
+function applyMode() {
+  const m = mode();
+  M?._core_inbetween(m === 'original' ? 0 : 1);
+  document.body.classList.toggle('hd', m !== 'original');
+  for (const r of document.getElementsByName('mode')) { r.checked = r.value === m; r.disabled = !video.fancy && r.value !== 'original'; }
+  $('modeNote').textContent = video.fancy ? NOTES[m] : 'This browser can only show the original graphics.';
+  $('smoothRow').hidden = m !== 'original';
+  $('livesRow').hidden = !game?.smw;
+  shown = '';
+}
+for (const r of document.getElementsByName('mode')) r.onchange = () => { opt.mode = r.value; saveOpt(); applyMode(); if (game) draw(); };
 
 /* ---------- launcher ---------- */
 async function drawGames() {

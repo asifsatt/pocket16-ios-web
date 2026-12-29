@@ -45,14 +45,22 @@
 
 <dialog id="menu" aria-labelledby="menuTitle">
   <div class="head"><h2 id="menuTitle">Paused</h2><button id="resume" class="go">Resume</button></div>
+  <h3 id="gfxTitle">Graphics</h3>
+  <div id="modes" role="radiogroup" aria-labelledby="gfxTitle">
+    <label><input type="radio" name="mode" id="mOriginal" value="original"><span>Original</span></label>
+    <label><input type="radio" name="mode" id="mHd" value="hd"><span>HD</span></label>
+    <label><input type="radio" name="mode" id="mEnhanced" value="enhanced"><span>Enhanced</span></label>
+  </div>
+  <p id="modeNote"></p>
   <h3>Save states</h3>
   <div id="slots"></div>
   <h3>Options</h3>
   <div class="opts">
+    <label id="livesRow">Unlimited lives <input type="checkbox" id="oLives"></label>
     <label>Sound <input type="checkbox" id="oSound"></label>
     <label>Double speed <input type="checkbox" id="oFast"></label>
     <label>Hold Y for me (auto run) <input type="checkbox" id="oRun"></label>
-    <label>Smooth picture <input type="checkbox" id="oSmooth"></label>
+    <label id="smoothRow">Smooth picture <input type="checkbox" id="oSmooth"></label>
     <label>Stretch to 4:3 like a TV <input type="checkbox" id="oTv"></label>
     <label>Control size <input type="range" id="oSize" min="80" max="125" step="5"></label>
   </div>
@@ -61,6 +69,7 @@
   <p id="menuMsg" role="status"></p>
 </dialog>
 <script src="core.js"></script>
+<script src="video.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

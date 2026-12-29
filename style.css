@@ -37,7 +37,7 @@ h1{font-size:40px;line-height:1.05;letter-spacing:-.02em}
 #play{position:absolute;inset:0;background:var(--dark);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #stage{position:absolute;left:var(--l);right:var(--r);top:calc(var(--t) + 52px);display:grid;justify-items:center}
 canvas{display:block;background:#000;image-rendering:pixelated}
-.smooth canvas{image-rendering:auto}
+.smooth canvas,.hd canvas{image-rendering:auto}
 #toast{position:absolute;bottom:10px;padding:5px 14px;border-radius:16px;background:#000b;color:#fff;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1}
 #pad{position:absolute;inset:0;touch-action:none}
@@ -77,6 +77,11 @@ h2{font-size:28px;line-height:1.1}h3{font-size:15px;margin:18px 0 8px}
 dialog button{min-height:44px;border:0;border-radius:22px;padding:0 16px;background:#d6d3e0;color:var(--ink);font-weight:600;cursor:pointer}
 dialog .go{background:var(--red);color:#fff;padding:0 24px}
 dialog button:disabled{opacity:.45}
+#modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:24px;background:#d6d3e0}
+#modes input{position:absolute;opacity:0}
+#modes span{display:grid;place-items:center;min-height:44px;border-radius:22px;font-weight:600;cursor:pointer}
+#modes :checked+span{background:var(--blu);color:#fff}#modes :focus-visible+span{outline:3px solid var(--ink)}
+#modeNote{margin-top:8px;font-size:15px}
 #slots{display:grid;gap:8px}
 #slots div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;font-size:15px}
 .opts label{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:44px;border-bottom:1px solid #d6d3e0}

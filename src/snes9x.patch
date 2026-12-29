@@ -1,0 +1,231 @@
+diff --git a/gfx.cpp b/gfx.cpp
+index e725822..c9e75b8 100644
+--- a/gfx.cpp
++++ b/gfx.cpp
+@@ -40,6 +40,8 @@ static void DrawBackgroundOffsetMosaic (int, uint8, uint8, int);
+ static inline void DrawBackgroundMode7 (int, void (*DrawMath) (uint32, uint32, int), void (*DrawNomath) (uint32, uint32, int), int);
+ static inline void DrawBackdrop (void);
+ static inline void RenderScreen (bool8);
++static void P16Start (void);
++static void P16End (void);
+ static uint16 get_crosshair_color (uint8);
+ 
+ #define TILE_PLUS(t, x)	(((t) & 0xfc00) | ((t + x) & 0x3ff))
+@@ -199,6 +201,7 @@ void S9xStartScreenRefresh (void)
+ 
+ 		memset(GFX.ZBuffer, 0, GFX.ScreenSize);
+ 		memset(GFX.SubZBuffer, 0, GFX.ScreenSize);
++		P16Start();
+ 	}
+ 
+ 	if (++IPPU.FrameCount == (uint32)Memory.ROMFramesPerSecond)
+@@ -219,6 +222,7 @@ void S9xEndScreenRefresh (void)
+ 	if (IPPU.RenderThisFrame)
+ 	{
+ 		FLUSH_REDRAW();
++		P16End();
+ 
+ 		/* Mode 7 vertical-2x post-pass: expand the frame to
+ 		   PPU.ScreenHeight*2 rows in place before it is handed to the
+@@ -452,10 +456,174 @@ static inline void RenderScreen (bool8 sub)
+ 	DrawBackdrop();
+ }
+ 
++
++/* ---- P16 (Pocket 16): in-between frames ----
++   Each time a band of lines is drawn, draw it again P16_N times with scroll
++   offsets and sprite positions part-way between the last frame and this one.
++   Everything touched is put back, so emulation is unaffected. */
++#define P16_N 3
++static int p16_on, p16_ok, p16_prev, p16_dirty;
++static uint16 *p16_scr[P16_N];
++static uint8 *p16_zb[P16_N];
++static struct SOBJ p16_obj[128];
++static struct SLineData p16_line[240];
++static struct SLineMatrixData p16_mat[240];
++struct P16Lines { decltype(GFX.OBJLines) L; uint8 W[128], V[128]; };
++static struct { short h; } p16_obj_pos[P16_N][128];
++static struct P16Lines p16_l[P16_N], p16_cur;
++
++extern "C" void p16_enable (int on)
++{
++	if (on && !p16_scr[0])
++		for (int k = 0; k < P16_N; k++)
++		{
++			p16_scr[k] = (uint16 *) calloc(GFX.ScreenSize, 2);
++			p16_zb[k] = (uint8 *) calloc(GFX.ScreenSize, 1);
++		}
++	p16_on = on; p16_prev = p16_ok = 0;
++}
++extern "C" void p16_cut (void) { p16_prev = 0; }
++extern "C" int p16_ready (void) { return p16_on && p16_ok; }
++extern "C" const uint16 *p16_screen (int k) { return k < 0 ? GFX.Screen : p16_scr[k]; }
++extern "C" const uint8 *p16_depth (int k) { return k < 0 ? GFX.ZBuffer : p16_zb[k]; }
++
++static void P16Start (void)
++{
++	if (!p16_on) return;
++	p16_ok = p16_prev; p16_dirty = 1;
++	for (int k = 0; k < P16_N; k++)
++		memset(p16_zb[k], 0, GFX.ScreenSize);
++}
++static void P16End (void)
++{
++	if (!p16_on) return;
++	memcpy(p16_obj, PPU.OBJ, sizeof(p16_obj));
++	memcpy(p16_line, LineData, sizeof(p16_line));
++	memcpy(p16_mat, LineMatrixData, sizeof(p16_mat));
++	p16_prev = 1;
++}
++static inline int P16Lerp (int d, int k) /* d * (k+1)/(N+1) - d, rounded */
++{
++	int v = d * (P16_N - k);
++	return -(v >= 0 ? (v + (P16_N + 1) / 2) / (P16_N + 1) : -((-v + (P16_N + 1) / 2) / (P16_N + 1)));
++}
++static inline bool P16Near (const struct SOBJ *a, const struct SOBJ *b, int lim, int &dx, int &dy)
++{
++	dx = a->HPos - b->HPos; dy = (int8) (a->VPos - b->VPos);
++	return dx >= -lim && dx <= lim && dy >= -lim && dy <= lim;
++}
++static void P16Sprites (void)
++{
++	int DX[128], DY[128], x, y;
++	for (int i = 0; i < 128; i++)
++	{
++		const struct SOBJ *o = &PPU.OBJ[i], *q = &p16_obj[i];
++		DX[i] = DY[i] = 0;
++		if (o->VPos >= PPU.ScreenHeight && o->VPos < 240) continue;
++		#define P16SAME(q) ((q)->Name == o->Name && (q)->Palette == o->Palette && (q)->Size == o->Size)
++		if (P16SAME(q) && P16Near(o, q, 20, x, y)) { DX[i] = x; DY[i] = y; continue; }
++		int best = 999; /* the game may have moved it to another slot */
++		for (int j = 0; j < 128; j++)
++			if (P16SAME(&p16_obj[j]) && P16Near(o, &p16_obj[j], 12, x, y) && abs(x) + abs(y) < best)
++				{ best = abs(x) + abs(y); DX[i] = x; DY[i] = y; }
++		/* same slot, next animation picture */
++		if (best == 999 && q->Palette == o->Palette && q->Size == o->Size && P16Near(o, q, 8, x, y))
++			{ DX[i] = x; DY[i] = y; }
++	}
++	struct SOBJ keep[128];
++	memcpy(keep, PPU.OBJ, sizeof(keep));
++	memcpy(p16_cur.L, GFX.OBJLines, sizeof(GFX.OBJLines));
++	memcpy(p16_cur.W, GFX.OBJWidths, 128); memcpy(p16_cur.V, GFX.OBJVisibleTiles, 128);
++	for (int k = 0; k < P16_N; k++)
++	{
++		for (int i = 0; i < 128; i++)
++		{
++			PPU.OBJ[i].HPos = keep[i].HPos + P16Lerp(DX[i], k);
++			PPU.OBJ[i].VPos = (keep[i].VPos + P16Lerp(DY[i], k)) & 0xff;
++		}
++		SetupOBJ();
++		memcpy(p16_l[k].L, GFX.OBJLines, sizeof(GFX.OBJLines));
++		memcpy(p16_l[k].W, GFX.OBJWidths, 128); memcpy(p16_l[k].V, GFX.OBJVisibleTiles, 128);
++		for (int i = 0; i < 128; i++) p16_obj_pos[k][i].h = PPU.OBJ[i].HPos;
++	}
++	memcpy(PPU.OBJ, keep, sizeof(keep));
++	memcpy(GFX.OBJLines, p16_cur.L, sizeof(GFX.OBJLines));
++	memcpy(GFX.OBJWidths, p16_cur.W, 128); memcpy(GFX.OBJVisibleTiles, p16_cur.V, 128);
++	p16_dirty = 0;
++}
++static inline uint16 P16Scroll (uint16 now, uint16 was, int k)
++{
++	int d = (int16) ((uint16) (now - was) << 6) >> 6; /* wraps at 1024 */
++	return (d > 32 || d < -32) ? now : (uint16) (now + P16Lerp(d, k));
++}
++static void P16Band (bool sub)
++{
++	if (!p16_on || !p16_ok || GFX.EndY < GFX.StartY) return;
++	if (IPPU.DoubleWidthPixels || IPPU.DoubleHeightPixels || GFX.DoInterlace || IPPU.InterlaceOBJ)
++		{ p16_ok = 0; return; }
++	int n = GFX.EndY - GFX.StartY + 1, y0 = GFX.StartY;
++	if (PPU.ForcedBlanking)
++	{
++		for (int k = 0; k < P16_N; k++)
++			for (int y = 0; y < n; y++)
++				memset(p16_scr[k] + (y0 + y) * GFX.PPL, 0, 512);
++		return;
++	}
++	if (p16_dirty) P16Sprites();
++
++	static struct SLineData keep[240];
++	static struct SLineMatrixData keepm[240];
++	memcpy(keep, LineData, sizeof(keep));
++	memcpy(keepm, LineMatrixData, sizeof(keepm));
++	short hp[128];
++	for (int i = 0; i < 128; i++) hp[i] = PPU.OBJ[i].HPos;
++	uint16 *S = GFX.Screen; uint8 *Z = GFX.ZBuffer;
++
++	for (int k = 0; k < P16_N; k++)
++	{
++		for (int y = y0; y < y0 + n; y++)
++		{
++			for (int b = 0; b < 4; b++)
++			{
++				LineData[y].BG[b].HOffset = P16Scroll(keep[y].BG[b].HOffset, p16_line[y].BG[b].HOffset, k);
++				LineData[y].BG[b].VOffset = P16Scroll(keep[y].BG[b].VOffset, p16_line[y].BG[b].VOffset, k);
++			}
++			if (PPU.BGMode == 7)
++			{
++				short *o = &LineMatrixData[y].MatrixA; const short *c = &keepm[y].MatrixA, *q = &p16_mat[y].MatrixA;
++				for (int f = 0; f < 8; f++)
++				{
++					int d = c[f] - q[f];
++					o[f] = abs(d) > 64 ? c[f] : c[f] + P16Lerp(d, k);
++				}
++			}
++		}
++		memcpy(&GFX.OBJLines[y0], &p16_l[k].L[y0], n * sizeof(GFX.OBJLines[0]));
++		memcpy(GFX.OBJWidths, p16_l[k].W, 128); memcpy(GFX.OBJVisibleTiles, p16_l[k].V, 128);
++		for (int i = 0; i < 128; i++) PPU.OBJ[i].HPos = p16_obj_pos[k][i].h;
++		GFX.Screen = p16_scr[k]; GFX.ZBuffer = p16_zb[k];
++		if (sub)
++		{
++			memset(GFX.SubZBuffer + y0 * GFX.PPL, 0, n * GFX.PPL);
++			RenderScreen(TRUE);
++		}
++		RenderScreen(FALSE);
++	}
++	GFX.Screen = S; GFX.ZBuffer = Z;
++	for (int i = 0; i < 128; i++) PPU.OBJ[i].HPos = hp[i];
++	memcpy(LineData, keep, sizeof(keep));
++	memcpy(LineMatrixData, keepm, sizeof(keepm));
++	memcpy(&GFX.OBJLines[y0], &p16_cur.L[y0], n * sizeof(GFX.OBJLines[0]));
++	memcpy(GFX.OBJWidths, p16_cur.W, 128); memcpy(GFX.OBJVisibleTiles, p16_cur.V, 128);
++}
++
+ void S9xUpdateScreen (void)
+ {
+ 	if (IPPU.OBJChanged || IPPU.InterlaceOBJ)
++	{
+ 		SetupOBJ();
++		p16_dirty = 1;
++	}
+ 
+ 	// XXX: Check ForceBlank? Or anything else?
+ 	PPU.RangeTimeOver |= GFX.OBJLines[GFX.EndY].RTOFlags;
+@@ -464,6 +632,7 @@ void S9xUpdateScreen (void)
+ 	if ((GFX.EndY = IPPU.CurrentLine - 1) >= PPU.ScreenHeight)
+ 		GFX.EndY = PPU.ScreenHeight - 1;
+ 
++	bool p16_sub = false;
+ 	if (!PPU.ForcedBlanking)
+ 	{
+ 		// If force blank, may as well completely skip all this. We only did
+@@ -527,7 +696,10 @@ void S9xUpdateScreen (void)
+ 			((Memory.FillRAM[0x2130] & 0x30) != 0x30 && (Memory.FillRAM[0x2130] & 2) && (Memory.FillRAM[0x2131] & 0x3f) && (Memory.FillRAM[0x212d] & 0x1f)))
+ 			// If hires (Mode 5/6 or pseudo-hires) or math is to be done
+ 			// involving the subscreen, then we need to render the subscreen...
++		{
+ 			RenderScreen(TRUE);
++			p16_sub = true;
++		}
+ 
+ 		RenderScreen(FALSE);
+ 	}
+@@ -544,6 +716,7 @@ void S9xUpdateScreen (void)
+ 				GFX.S[x] = black;
+ 	}
+ 
++	P16Band(p16_sub);
+ 	IPPU.PreviousLine = IPPU.CurrentLine;
+ }
+ 

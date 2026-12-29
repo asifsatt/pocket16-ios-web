@@ -10,6 +10,8 @@ if [ ! -d "$S9X" ]; then
   git -C "$S9X" fetch -q --depth 1 https://github.com/libretro/snes9x.git $REV
   git -C "$S9X" checkout -q FETCH_HEAD
 fi
+# In-between frame rendering
+if ! grep -q P16 "$S9X/gfx.cpp"; then git -C "$S9X" apply "$ROOT/src/snes9x.patch"; fi
 (cd "$S9X/libretro" && emmake make -j"$(nproc)" platform=emscripten)
 LIB=$(mktemp -d)/libsnes9x.a
 cp "$S9X/libretro/snes9x_libretro_emscripten.bc" "$LIB"
