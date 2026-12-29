@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket 16</title>
+<meta name="claude:search" content="Pocket 16, a Super Nintendo (SNES, Super Famicom) player for iPhone and iPad browsers. The person opens their own game file from the device and plays with on-screen touch controls or a gamepad, with saves and save states kept in the browser. Pale lavender-grey launcher with large red, yellow, blue and green buttons; dark play screen. No games included.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pocket 16">
+<meta name="theme-color" content="#d6d3e0">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home">
+  <div class="hero" aria-hidden="true"><i class="x">X</i><i class="y">Y</i><i class="a">A</i><i class="b">B</i></div>
+  <div class="panel">
+    <h1>Pocket 16</h1>
+    <p id="lead">Open a Super Nintendo game from your phone. It stays on this device.</p>
+    <label class="open" for="file"><span id="openText">Open a game file</span></label>
+    <input id="file" type="file" class="sr">
+    <p id="msg" role="status"></p>
+    <ul id="games"></ul>
+    <p class="note" id="install" hidden>To play full screen, tap Share in Safari, then Add to Home Screen. Open your game again from the new icon: it keeps its own saves.</p>
+    <p class="note">Accepts .zip, .sfc and .smc files. Games are not included. Runs on <a href="https://github.com/libretro/snes9x">Snes9x</a>, free for non-commercial use.</p>
+  </div>
+</main>
+
+<section id="play" hidden>
+  <div id="stage"><canvas id="screen" width="256" height="224" aria-label="Game screen"></canvas><p id="toast" role="status"></p></div>
+  <div id="pad">
+    <div class="sh" id="L" data-k="L">L</div>
+    <div class="sh" id="R" data-k="R">R</div>
+    <div id="dpad"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M35 4h30a4 4 0 0 1 4 4v23h23a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H69v23a4 4 0 0 1-4 4H35a4 4 0 0 1-4-4V69H8a4 4 0 0 1-4-4V35a4 4 0 0 1 4-4h23V8a4 4 0 0 1 4-4z" fill="#4b4759"/><g fill="#8d88a1"><path id="dU" d="M50 12l9 13H41z"/><path id="dD" d="M50 88l9-13H41z"/><path id="dL" d="M12 50l13-9v18z"/><path id="dR" d="M88 50l-13-9v18z"/></g></svg></div>
+    <div id="face"><i class="x" data-k="X">X</i><i class="y" data-k="Y">Y</i><i class="a" data-k="A">A</i><i class="b" data-k="B">B</i></div>
+    <div class="ss" id="select" data-k="SELECT">Select</div>
+    <div class="ss" id="start" data-k="START">Start</div>
+  </div>
+  <button id="menuBtn">Menu</button>
+</section>
+
+<dialog id="menu" aria-labelledby="menuTitle">
+  <div class="head"><h2 id="menuTitle">Paused</h2><button id="resume" class="go">Resume</button></div>
+  <h3>Save states</h3>
+  <div id="slots"></div>
+  <h3>Options</h3>
+  <div class="opts">
+    <label>Sound <input type="checkbox" id="oSound"></label>
+    <label>Double speed <input type="checkbox" id="oFast"></label>
+    <label>Hold Y for me (auto run) <input type="checkbox" id="oRun"></label>
+    <label>Smooth picture <input type="checkbox" id="oSmooth"></label>
+    <label>Stretch to 4:3 like a TV <input type="checkbox" id="oTv"></label>
+    <label>Control size <input type="range" id="oSize" min="80" max="125" step="5"></label>
+  </div>
+  <div class="row"><button id="reset">Reset game</button><button id="exp">Back up save</button><button id="imp">Restore save</button><button id="quit">Quit to games</button></div>
+  <input id="savFile" type="file" class="sr" tabindex="-1" aria-label="Save file to restore">
+  <p id="menuMsg" role="status"></p>
+</dialog>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
