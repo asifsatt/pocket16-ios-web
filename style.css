@@ -4,7 +4,8 @@
 [hidden]{display:none!important}
 html{height:100%;background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
-body.playing{position:fixed;inset:0;overflow:hidden;background:var(--dark);overscroll-behavior:none}
+html:has(body.playing){background:var(--dark);height:100vh}
+body.playing{position:fixed;inset:0 0 auto;min-height:0;height:var(--H,100%);overflow:hidden;background:var(--dark);overscroll-behavior:none}
 h1,h2,h3,p,ul{margin:0;padding:0}
 button,input{font:inherit}
 .sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
@@ -62,16 +63,28 @@ canvas{display:block;background:#000;image-rendering:pixelated}
 .easy #face .y{width:calc(86px*var(--k));height:calc(86px*var(--k));left:0;top:calc(36px*var(--k))}
 .easy #face .b{width:calc(96px*var(--k));height:calc(96px*var(--k));left:auto;right:0;bottom:0;font-size:calc(21px*var(--k))}
 .easy #face .a{width:calc(60px*var(--k));height:calc(60px*var(--k));right:calc(22px*var(--k));top:calc(6px*var(--k));font-size:calc(15px*var(--k))}
+@media (orientation:portrait){
+  /* one row of small buttons at the bottom leaves the whole top for the picture */
+  #play{--pw:min(84px,calc((100vw - 48px)/5));--pb:max(10px,calc(var(--b) - 14px))}
+  #stage{left:0;right:0;top:var(--t)}
+  .ss,#menuBtn,.easy .sh{width:var(--pw);min-width:0;height:44px;border-radius:22px;font-size:14px;top:auto;right:auto;bottom:var(--pb)}
+  .easy #L{left:calc(50% - 2.5*var(--pw) - 16px)}
+  #select{left:calc(50% - 1.5*var(--pw) - 8px)}#menuBtn{left:calc(50% - .5*var(--pw))}#start{left:calc(50% + .5*var(--pw) + 8px)}
+  .easy #R{left:calc(50% + 1.5*var(--pw) + 16px);right:auto}
+  #dpad{left:14px;bottom:calc(var(--pb) + 66px)}
+  #face{right:10px;bottom:calc(var(--pb) + 58px)}
+  .sh{bottom:calc(var(--pb) + 68px + 176px*var(--k))}
+}
 @media (orientation:landscape){
-  /* Controls live in a column each side; fit() sizes the picture to the gap between them.
-     --el/--er reach a little into the notch margin, where the corners are clear. */
-  #play{--el:max(8px,calc(var(--l) - 26px));--er:max(8px,calc(var(--r) - 26px))}
+  /* Controls use the notch margins too: the sensor housing is mid-edge, and the pad and buttons
+     are shaped and placed so that nothing lies under it. fit() gives the picture the rest. */
   #stage{left:0;right:0;top:0;bottom:0;align-items:center}
-  #dpad{left:var(--el);bottom:calc(var(--b) + 14px)}
-  #face,.easy #face{right:var(--er);bottom:calc(var(--b) + 10px)}
-  .sh,.ss,#menuBtn{width:70px;min-width:0;height:36px;border-radius:18px;font-size:13px;bottom:auto}
-  #select{left:var(--el);top:8px}#L{left:var(--el);top:50px}
-  #menuBtn{right:var(--er);top:8px}#start{left:auto;right:calc(var(--er) + 78px);top:8px}#R{right:var(--er);top:50px}
+  #dpad{left:var(--nl,8px);bottom:8px}
+  #face,.easy #face{right:var(--nr,8px);bottom:8px}
+  .easy #face .a{top:calc(-20px*var(--k));right:calc(64px*var(--k))}
+  .sh,.ss,#menuBtn{width:62px;min-width:0;height:36px;border-radius:18px;font-size:13px;bottom:auto}
+  #select{left:18px;top:10px}#L{left:max(18px,min(var(--l),52px));top:52px}
+  #menuBtn{right:18px;top:10px}#start{left:auto;right:86px;top:10px}#R{right:max(18px,min(var(--r),52px));top:52px}
   #home{grid-template:1fr/minmax(0,2fr) minmax(0,3fr);align-items:center}
   .hero{width:min(34vw,76dvh,380px)}.panel{padding-top:24px}
 }

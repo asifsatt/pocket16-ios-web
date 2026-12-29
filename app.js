@@ -120,7 +120,7 @@ async function play(id) {
   sound?.setRate(game.rate);
   fast = false; applyMode(); applyLayout();
   $('msg').textContent = '';
-  $('home').hidden = true; $('play').hidden = false; document.body.classList.add('playing');
+  $('home').hidden = true; $('play').hidden = false; document.body.classList.add('playing'); themeColor('#1d1b26');
   resume();
   toast(resumed ? 'Picked up where you left off' : storageOk ? '' : 'Saving is off in this browser');
 }
@@ -234,7 +234,7 @@ $('resume').onclick = closeMenu;
 $('reset').onclick = () => { M._core_reset(); closeMenu(); };
 $('quit').onclick = async () => {
   await autosave(); game = null; closeMenu(); pause();
-  $('play').hidden = true; $('home').hidden = false; document.body.classList.remove('playing');
+  $('play').hidden = true; $('home').hidden = false; document.body.classList.remove('playing'); themeColor('#d6d3e0');
   drawGames();
 };
 $('exp').onclick = async () => {
@@ -415,6 +415,7 @@ function readGamepad() {
 }
 
 /* ---------- layout ---------- */
+const themeColor = c => { document.querySelector('meta[name=theme-color]').content = c; };
 const easy = () => opt.easy && !!game?.smw;
 function applyLayout() {
   const on = easy(), names = on ? {Y: 'Run\nGrab', B: 'Jump', A: 'Spin', X: 'X'} : {};
@@ -424,23 +425,51 @@ function applyLayout() {
   $('runText').textContent = game?.smw ? 'Always run and grab (tap Run to throw)' : 'Hold Y for me';
   fingers.clear(); touchMask = 0; paint(); fit();
 }
+// In landscape, move a control in only if it would lie under the camera housing.
+function clearNotch(root, vh) {
+  const safe = parseFloat(getComputedStyle($('home')).paddingLeft) || 0; // env(safe-area-inset-left)
+  if (safe < 30) return;
+  const angle = screen.orientation ? screen.orientation.angle : self.orientation, left = angle === 90;
+  const mid = vh - Math.min(screen.width, screen.height) / 2, top = mid - 64, bottom = mid + 64, depth = 48;
+  const under = e => {
+    const q = e.getBoundingClientRect(), r = q.width / 2, cy = q.top + r;
+    const near = left ? q.left : innerWidth - q.right; // distance of the shape from that edge
+    const half = e.id === 'dpad' ? r * .4 : r, gap = Math.max(top - cy, cy - bottom, 0);
+    if (gap >= half) return false;
+    return near + (e.id === 'dpad' ? 0 : r - Math.sqrt(r * r - gap * gap)) < depth;
+  };
+  const parts = left ? [$('dpad')] : [...document.querySelectorAll('#face i')].filter(e => e.offsetWidth);
+  if (parts.some(under)) root.setProperty(left ? '--nl' : '--nr', depth + 2 + 'px');
+}
 function fit() {
   if ($('play').hidden) return;
   const root = document.documentElement.style;
+  // Home Screen apps on iOS can report a height that leaves out the status bar, which leaves a
+  // strip at the bottom. The real height is the screen's.
+  let vh = innerHeight;
+  if (navigator.standalone === true) {
+    const full = innerWidth > innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    if (full > vh && full - vh < 110) vh = full;
+  }
+  root.setProperty('--H', vh + 'px');
+  root.removeProperty('--nl'); root.removeProperty('--nr');
   const land = innerWidth > innerHeight, stage = $('stage');
   const cs = getComputedStyle(stage), W = stage.clientWidth;
-  // Controls shrink on small phones so nothing overlaps.
-  const room = land ? Math.min(.92, innerHeight / 330, innerWidth / 800) : Math.min(innerWidth / 372, innerHeight / 700);
-  const k = Math.min(opt.size / 100 * Math.min(1, room), land ? (innerHeight - 150) / 176 : (innerWidth - 40) / 336);
-  root.setProperty('--k', k.toFixed(3));
   const ratio = opt.tv ? 4 / 3 : 256 / 224;
-  let maxH = innerHeight, maxW = W;
+  // At normal size the controls give way to the picture, down to a size that is still easy to hit.
+  const fitK = land
+    ? Math.min(1, Math.max(.78, ((innerWidth - vh * ratio) / 2 - 12) / 176), vh / 330)
+    : Math.min(1, innerWidth / 372, Math.max(.78, (vh - innerWidth / ratio - parseFloat(cs.top) - 90) / 180));
+  const k = Math.min(opt.size / 100 * fitK, land ? (vh - 100) / 196 : (innerWidth - 36) / 336);
+  root.setProperty('--k', k.toFixed(3));
+  if (land) clearNotch(root, vh);
+  let maxH = vh, maxW = W;
   if (land && !hadPad) { // stay clear of the controls on both sides
     zones = null;
     const l = $('dpad').getBoundingClientRect().right, r = $('face').getBoundingClientRect().left;
-    maxW = 2 * Math.min(innerWidth / 2 - l, r - innerWidth / 2) - 16;
+    maxW = 2 * Math.min(innerWidth / 2 - l, r - innerWidth / 2) - 4;
   }
-  if (!land) maxH = hadPad ? innerHeight - 100 : Math.max(140, $('L').getBoundingClientRect().top - parseFloat(cs.top) - 10);
+  if (!land) maxH = (hadPad ? $('menuBtn').getBoundingClientRect().top : Math.min(...['L', 'dpad', 'face'].map(i => $(i).getBoundingClientRect().top))) - parseFloat(cs.top) - 8;
   const w = Math.min(maxW, maxH * ratio);
   boxW = Math.floor(w); boxH = Math.floor(w / ratio);
   canvas.style.width = boxW + 'px'; canvas.style.height = boxH + 'px'; shown = '';
