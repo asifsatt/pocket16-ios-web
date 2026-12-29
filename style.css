@@ -55,15 +55,23 @@ canvas{display:block;background:#000;image-rendering:pixelated}
 #select{left:calc(50% - 94px)}#start{left:calc(50% + 10px)}
 .sh.on,.ss.on{background:#8d88a1;color:#fff}
 #menuBtn{position:absolute;top:calc(var(--t) + 4px);right:calc(var(--r) + 10px);min-width:76px;height:44px;border:0;border-radius:22px;background:#373445;color:#e4e1ee;font-size:15px;font-weight:700;cursor:pointer}
+/* Easy layout: Run/Grab under the thumb tip, Jump under the thumb pad */
+.easy #face{width:calc(172px*var(--k))}
+.easy #face .x{display:none}
+.easy #face i{font-size:calc(17px*var(--k));line-height:1.1;text-align:center;white-space:pre-line}
+.easy #face .y{width:calc(86px*var(--k));height:calc(86px*var(--k));left:0;top:calc(36px*var(--k))}
+.easy #face .b{width:calc(96px*var(--k));height:calc(96px*var(--k));left:auto;right:0;bottom:0;font-size:calc(21px*var(--k))}
+.easy #face .a{width:calc(60px*var(--k));height:calc(60px*var(--k));right:calc(22px*var(--k));top:calc(6px*var(--k));font-size:calc(15px*var(--k))}
 @media (orientation:landscape){
-  #stage{top:0;bottom:0;align-items:center}
-  #dpad{left:calc(var(--l) + 10px);bottom:calc(var(--b) + 34px)}
-  #face{right:calc(var(--r) + 6px);bottom:calc(var(--b) + 28px)}
-  .sh{bottom:auto;top:calc(var(--t) + 58px);height:42px;width:92px}
-  #L{top:calc(var(--t) + 10px)}
-  .ss{bottom:calc(var(--b) + 4px);width:70px;height:34px;font-size:13px}
-  #select{left:calc(var(--l) + 170px*var(--k) - 40px)}#start{left:auto;right:calc(var(--r) + 170px*var(--k) - 40px)}
-  .sh,.ss{background:#4b4759cc}
+  /* Controls live in a column each side; fit() sizes the picture to the gap between them.
+     --el/--er reach a little into the notch margin, where the corners are clear. */
+  #play{--el:max(8px,calc(var(--l) - 26px));--er:max(8px,calc(var(--r) - 26px))}
+  #stage{left:0;right:0;top:0;bottom:0;align-items:center}
+  #dpad{left:var(--el);bottom:calc(var(--b) + 14px)}
+  #face,.easy #face{right:var(--er);bottom:calc(var(--b) + 10px)}
+  .sh,.ss,#menuBtn{width:70px;min-width:0;height:36px;border-radius:18px;font-size:13px;bottom:auto}
+  #select{left:var(--el);top:8px}#L{left:var(--el);top:50px}
+  #menuBtn{right:var(--er);top:8px}#start{left:auto;right:calc(var(--er) + 78px);top:8px}#R{right:var(--er);top:50px}
   #home{grid-template:1fr/minmax(0,2fr) minmax(0,3fr);align-items:center}
   .hero{width:min(34vw,76dvh,380px)}.panel{padding-top:24px}
 }

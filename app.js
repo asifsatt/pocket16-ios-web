@@ -31,7 +31,7 @@ const put = async (k, v) => {
 };
 const del = async k => { mem.delete(k); try { await store('readwrite', s => s.delete(k)); } catch {} };
 
-const opt = {mode: 'enhanced', lives: true, sound: true, run: false, smooth: false, tv: true, size: 100};
+const opt = {easy: true, mode: 'enhanced', lives: true, sound: true, run: false, smooth: false, tv: true, size: 100};
 try { Object.assign(opt, JSON.parse(localStorage.getItem('pocket16'))); } catch {}
 const saveOpt = () => { try { localStorage.setItem('pocket16', JSON.stringify(opt)); } catch {} };
 
@@ -118,7 +118,7 @@ async function play(id) {
   const resumed = auto && restore(auto.data);
   game = {id, smw: isSmw(rom), fps: M._core_fps(), rate: M._core_rate(), sram: mem && mem.slice()};
   sound?.setRate(game.rate);
-  fast = false; applyMode();
+  fast = false; applyMode(); applyLayout();
   $('msg').textContent = '';
   $('home').hidden = true; $('play').hidden = false; document.body.classList.add('playing');
   resume();
@@ -319,12 +319,12 @@ function measure() {
   const r = e => e.getBoundingClientRect();
   zones = {
     d: r($('dpad')), face: r($('face')),
-    f: [...document.querySelectorAll('#face i')].map(e => { const q = r(e); return {k: e.dataset.k, x: q.left + q.width / 2, y: q.top + q.height / 2}; }),
+    f: [...document.querySelectorAll('#face i')].filter(e => e.offsetWidth).map(e => { const q = r(e); return {k: e.dataset.k, r: q.width / 2, x: q.left + q.width / 2, y: q.top + q.height / 2}; }),
     s: keysEl.filter(e => e.tagName === 'DIV').map(e => ({k: e.dataset.k, q: r(e)})),
   };
 }
 const near = (q, x, y, m) => x > q.left - m && x < q.right + m && y > q.top - m && y < q.bottom + m;
-function press(x, y, kind) { // buttons under one finger
+function press(x, y, kind, held) { // buttons under one finger
   const z = zones;
   if (kind === 'd') {
     const dx = x - (z.d.left + z.d.width / 2), dy = y - (z.d.top + z.d.height / 2), l = Math.hypot(dx, dy);
@@ -332,6 +332,15 @@ function press(x, y, kind) { // buttons under one finger
     let m = 0;
     if (Math.abs(dx) > l * .42) m |= bit(dx < 0 ? 'LEFT' : 'RIGHT');
     if (Math.abs(dy) > l * .42) m |= bit(dy < 0 ? 'UP' : 'DOWN');
+    return m;
+  }
+  if (kind === 'f' && easy()) {
+    // A thumb that lands on Run keeps holding it (and the shell) while it rolls onto Jump or Spin.
+    // Resting on the join of two buttons presses both.
+    const ds = z.f.map(b => ({k: b.k, d: Math.hypot(x - b.x, y - b.y) - b.r})).sort((a, b) => a.d - b.d);
+    let m = held === 'Y' ? bit('Y') : 0;
+    if (!held || ds[0].d < 12) m |= bit(ds[0].k);
+    if (ds[1].d < 9) m |= bit(ds[1].k);
     return m;
   }
   if (kind === 'f') { // a thumb between two neighbours presses both, so run and jump needs one thumb
@@ -356,7 +365,10 @@ function paint() {
 }
 function recompute() {
   let m = 0;
-  for (const f of fingers.values()) m |= press(f.x, f.y, f.z);
+  for (const f of fingers.values()) {
+    if (f.z === 'f' && !f.held) f.held = zones.f.reduce((a, b) => Math.hypot(f.x - a.x, f.y - a.y) - a.r <= Math.hypot(f.x - b.x, f.y - b.y) - b.r ? a : b).k;
+    m |= press(f.x, f.y, f.z, f.held);
+  }
   if (m !== touchMask) { touchMask = m; paint(); }
 }
 const pad = $('pad');
@@ -403,19 +415,33 @@ function readGamepad() {
 }
 
 /* ---------- layout ---------- */
+const easy = () => opt.easy && !!game?.smw;
+function applyLayout() {
+  const on = easy(), names = on ? {Y: 'Run\nGrab', B: 'Jump', A: 'Spin', X: 'X'} : {};
+  document.body.classList.toggle('easy', on);
+  for (const e of document.querySelectorAll('#face i')) e.textContent = names[e.dataset.k] || e.dataset.k;
+  $('easyRow').hidden = !game?.smw;
+  $('runText').textContent = game?.smw ? 'Always run and grab (tap Run to throw)' : 'Hold Y for me';
+  fingers.clear(); touchMask = 0; paint(); fit();
+}
 function fit() {
   if ($('play').hidden) return;
   const root = document.documentElement.style;
   const land = innerWidth > innerHeight, stage = $('stage');
   const cs = getComputedStyle(stage), W = stage.clientWidth;
   // Controls shrink on small phones so nothing overlaps.
-  const room = land ? Math.min(1.1, innerHeight / 330) : Math.min(innerWidth / 372, innerHeight / 700);
+  const room = land ? Math.min(.92, innerHeight / 330, innerWidth / 800) : Math.min(innerWidth / 372, innerHeight / 700);
   const k = Math.min(opt.size / 100 * Math.min(1, room), land ? (innerHeight - 150) / 176 : (innerWidth - 40) / 336);
   root.setProperty('--k', k.toFixed(3));
   const ratio = opt.tv ? 4 / 3 : 256 / 224;
-  let maxH = innerHeight;
+  let maxH = innerHeight, maxW = W;
+  if (land && !hadPad) { // stay clear of the controls on both sides
+    zones = null;
+    const l = $('dpad').getBoundingClientRect().right, r = $('face').getBoundingClientRect().left;
+    maxW = 2 * Math.min(innerWidth / 2 - l, r - innerWidth / 2) - 16;
+  }
   if (!land) maxH = hadPad ? innerHeight - 100 : Math.max(140, $('L').getBoundingClientRect().top - parseFloat(cs.top) - 10);
-  const w = Math.min(W, maxH * ratio);
+  const w = Math.min(maxW, maxH * ratio);
   boxW = Math.floor(w); boxH = Math.floor(w / ratio);
   canvas.style.width = boxW + 'px'; canvas.style.height = boxH + 'px'; shown = '';
   zones = null;
@@ -428,7 +454,7 @@ function toast(s) { if (!s) return; $('toast').textContent = s; $('toast').class
 /* ---------- options ---------- */
 const bind = (id, k, after) => { const e = $(id); e.checked = opt[k]; e.onchange = () => { opt[k] = e.checked; saveOpt(); after?.(); }; };
 const smooth = () => document.body.classList.toggle('smooth', opt.smooth);
-bind('oLives', 'lives'); bind('oSound', 'sound', () => sound?.flush()); bind('oRun', 'run'); bind('oSmooth', 'smooth', smooth); bind('oTv', 'tv', fit);
+bind('oLives', 'lives'); bind('oEasy', 'easy', applyLayout); bind('oSound', 'sound', () => sound?.flush()); bind('oRun', 'run'); bind('oSmooth', 'smooth', smooth); bind('oTv', 'tv', fit);
 $('oFast').onchange = e => { fast = e.target.checked; };
 $('oSize').value = opt.size; $('oSize').oninput = e => { opt.size = +e.target.value; saveOpt(); fit(); };
 smooth();
